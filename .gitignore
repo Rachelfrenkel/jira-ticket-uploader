@@ -1,0 +1,8 @@
+.env
+jira_uploader.log
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+last_run_date.txt
+tickets.csv

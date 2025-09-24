@@ -1,0 +1,67 @@
+name: JIRA Weekly Ticket Upload
+
+on:
+  schedule:
+    # Run every Sunday at 10:00 PM UTC (adjust timezone as needed)
+    - cron: "0 22 * * 0"
+  workflow_dispatch: # Allows manual triggering
+    inputs:
+      force_run:
+        description: "Force run even if no changes"
+        required: false
+        default: "false"
+        type: boolean
+
+jobs:
+  upload-tickets:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Create .env file from secrets
+        run: |
+          echo "JIRA_URL=${{ secrets.JIRA_URL }}" >> .env
+          echo "JIRA_USERNAME=${{ secrets.JIRA_USERNAME }}" >> .env
+          echo "JIRA_API_TOKEN=${{ secrets.JIRA_API_TOKEN }}" >> .env
+          echo "JIRA_PROJECT_KEY=${{ secrets.JIRA_PROJECT_KEY }}" >> .env
+          echo "CSV_FILE_PATH=./tickets.csv" >> .env
+          echo "LAST_RUN_FILE=./last_run_date.txt" >> .env
+
+      - name: Download last run date from artifacts
+        uses: actions/download-artifact@v3
+        with:
+          name: last-run-date
+          path: .
+        continue-on-error: true # First run won't have this artifact
+
+      - name: Run JIRA uploader
+        run: |
+          python jira_uploader.py
+
+      - name: Upload last run date as artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: last-run-date
+          path: last_run_date.txt
+          retention-days: 90 # Keep for 3 months
+
+      - name: Upload logs as artifact
+        uses: actions/upload-artifact@v3
+        if: always() # Upload logs even if the job fails
+        with:
+          name: jira-upload-logs-${{ github.run_number }}
+          path: |
+            jira_uploader.log
+          retention-days: 30
