@@ -28,6 +28,9 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 class JiraUploader:
+    # Starting session number (change this as needed)
+    STARTING_SESSION_NUMBER = 5
+
     def __init__(self):
         self.jira_url = os.getenv('JIRA_URL')
         self.username = os.getenv('JIRA_USERNAME')
@@ -88,26 +91,30 @@ class JiraUploader:
         except Exception as e:
             logger.error(f"Could not save last run date: {e}")
 
-    def calculate_dates(self, original_start: str, original_end: str) -> tuple:
-        """Calculate new start and end dates based on weeks elapsed"""
+    def calculate_dates_and_session(self, original_start: str, original_end: str) -> tuple:
+        """Calculate new start and end dates based on weeks elapsed, and session number"""
         last_run = self.get_last_run_date()
         today = datetime.now().date()
-        
+
         try:
             start_date = datetime.strptime(original_start, '%Y-%m-%d').date()
             end_date = datetime.strptime(original_end, '%Y-%m-%d').date()
         except ValueError:
             logger.error(f"Invalid date format. Expected YYYY-MM-DD")
             raise
-        
+
+        # Calculate session number starting from the constant
+        session_number = self.STARTING_SESSION_NUMBER
+
         if last_run:
             # Calculate weeks since last run
             weeks_elapsed = (today - last_run.date()).days // 7
             if weeks_elapsed > 0:
                 start_date += timedelta(weeks=weeks_elapsed)
                 end_date += timedelta(weeks=weeks_elapsed)
-        
-        return start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d')
+                session_number += weeks_elapsed
+
+        return start_date.strftime('%Y-%m-%d'), end_date.strftime('%Y-%m-%d'), session_number
 
     def read_csv(self) -> List[Dict]:
         """Read and parse the CSV file"""
@@ -129,16 +136,19 @@ class JiraUploader:
     def create_jira_ticket(self, ticket_data: Dict) -> bool:
         """Create a single JIRA ticket"""
         try:
-            # Calculate updated dates
-            start_date, end_date = self.calculate_dates(
-                ticket_data['Start Date'], 
+            # Calculate updated dates and session number
+            start_date, end_date, session_number = self.calculate_dates_and_session(
+                ticket_data['Start Date'],
                 ticket_data['End Date']
             )
-            # Prepare JIRA issue data
+            # Prepare JIRA issue data with session-prefixed summary
+            original_summary = ticket_data.get('Summary', 'Auto-generated ticket')
+            summary_with_session = f"Session {session_number}: {original_summary}"
+
             issue_data = {
                 "fields": {
                     "project": {"key": self.project_key},
-                    "summary": ticket_data.get('Summary', 'Auto-generated ticket'),
+                    "summary": summary_with_session,
                     "description": {
                         "type": "doc",
                         "version": 1,

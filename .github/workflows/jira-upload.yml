@@ -39,6 +39,10 @@ jobs:
           echo "CSV_FILE_PATH=./tickets.csv" >> .env
           echo "LAST_RUN_FILE=./last_run_date.txt" >> .env
 
+      - name: Create CSV file from secret
+        run: |
+          echo '${{ secrets.CSV_CONTENT }}' > tickets.csv
+
       - name: Download last run date from artifacts
         uses: actions/download-artifact@v3
         with:
